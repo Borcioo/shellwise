@@ -48,11 +48,11 @@ system folder is updated that way.
 latest-version check, so it can also install an older version. An empty value counts as unset.
 
 ```sh
-SHELLWISE_VERSION=0.2.0 shellwise update
+SHELLWISE_VERSION=0.3.0 shellwise update
 ```
 
 ```powershell
-$env:SHELLWISE_VERSION = '0.2.0'; shellwise update
+$env:SHELLWISE_VERSION = '0.3.0'; shellwise update
 ```
 
 ## shellwise update --check
@@ -64,7 +64,7 @@ shellwise update --check
 ```
 
 ```text
-installed 0.2.0, latest 0.2.0
+installed 0.3.0, latest 0.3.0
 ```
 
 | Exit | Meaning |

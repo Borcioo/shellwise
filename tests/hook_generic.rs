@@ -300,3 +300,12 @@ mod hooks {
         );
     }
 }
+
+#[test]
+fn the_allow_marker_confirms_a_danger() {
+    let command = "git reset --hard";
+    let r = generic("bash", &event(command), &[]);
+    assert!(blocked(&r).contains("danger git-discard: "), "{}", r.stderr);
+    let marked = format!("{command} # shellwise: allow");
+    silent(&generic("bash", &event(&marked), &[]));
+}

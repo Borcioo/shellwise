@@ -22,7 +22,8 @@
 //! comes from its `delete` facts in `data/programs.toml` (`Program::extra`). A command whose
 //! code the guard cannot read (an opaque name, a shell or eval body, an unread wrapper) is
 //! flagged only when its raw text names a destructive command (Ruling 91a): danger when its
-//! words also hold a literal protected location, warn otherwise. The git commands are judged in
+//! words also hold a literal protected location, warn otherwise. The program a local shell reads
+//! on stdin (`fed`) is such text too, read as the shell's `-c` body. The git commands are judged in
 //! `git.rs`.
 
 use std::borrow::Cow;
@@ -33,6 +34,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::{Ctx, Rule};
+use crate::fed;
 use crate::fs::assigned::{Assigned, resolve_assigned};
 use crate::fs::resolve::{self, AliasRun, DeleteBy, Location, SwitchState, Target, UnknownKind};
 use crate::fs::walk::{self, WalkResult, is_within};
@@ -151,22 +153,26 @@ impl Rule for DeleteRule {
         let command = ctx.input.command;
         // A call of an alias the command defined before it is also read as what it runs.
         let aliases = resolve::DefinedAliases::of(ctx.script, command, shell, os, || ctx.aliases());
+        // The program a shell reads on stdin, read as its `-c` body is.
+        let fed = fed::Index::of(ctx.script, command, shell, os);
         // Code the guard does not read, its text also read with each alias it calls written as
         // the alias's value (Ruling 153): the texts the raw scan reads, and whether an alias in
         // it has more values than the guard follows.
+        // Each text says whether it is a body read as a nested `-c` body is.
         let unread_texts = |c: &SimpleCommand| {
             let (more, capped) = aliases.texts(c, command);
-            let own = command.get(c.span.start..c.span.end).unwrap_or_default();
             (
-                std::iter::once(own.to_string())
-                    .chain(more)
+                std::iter::once((own_text(command, shell, c), false))
+                    .chain(fed.text(c).map(|t| (t.to_string(), true)))
+                    .chain(more.into_iter().map(|t| (t, false)))
                     .collect::<Vec<_>>(),
                 capped,
             )
         };
         // A raw-scan hit on a table row or a .NET `Delete()` call; a region the scan cannot read
         // (an encoded or too-deep body) is no destructive match (Ruling 106(a)).
-        let scan_hits = |texts: &[String]| texts.iter().any(|t| !scan::parsed_hits(t).is_empty());
+        let scan_hits =
+            |texts: &[(String, bool)]| texts.iter().any(|(t, _)| !scan::parsed_hits(t).is_empty());
         let unread_hit = |c: &SimpleCommand| {
             let (texts, capped) = unread_texts(c);
             capped || scan_hits(&texts)
@@ -223,8 +229,19 @@ impl Rule for DeleteRule {
                         let mut found = None;
                         // One scan per text: a readable hit is what `scan_hits` matches, and
                         // `opaque_in` reads the same hits.
-                        for t in &texts {
-                            let hits = scan::parsed_hits(t);
+                        for (t, nested) in &texts {
+                            let mut hits = scan::parsed_hits(t);
+                            if *nested {
+                                // As in a `-c` body, each hit acts on the words of the whole
+                                // body (`${HOME}`, `$(pwd)/..` included).
+                                for h in &mut hits {
+                                    h.span = Span {
+                                        start: 0,
+                                        end: t.len(),
+                                    };
+                                }
+                                hits.dedup();
+                            }
                             if !hits.is_empty() {
                                 found = max_finding(found, Some(scene.opaque_in(cmd, t, hits)));
                             }
@@ -367,6 +384,23 @@ pub(crate) fn read_call(c: &SimpleCommand, piped: bool, shell: Shell, os: Os) ->
         }),
         prog,
     )
+}
+
+/// The text of `c` in `command`: its span's text, or, for a Bash command with a redirect, its
+/// name and arguments joined by spaces, so a body is read whatever redirect stands before, between
+/// or after the words. The Bash lowering gives such a command the span of its name alone, or a
+/// span that holds the redirect between the words, where the scan stops. A redirect target is no
+/// word of the command.
+fn own_text(command: &str, shell: Shell, c: &SimpleCommand) -> String {
+    let text = |s: Span| command.get(s.start..s.end).unwrap_or_default();
+    if c.redirects.is_empty() || is_pwsh(shell) {
+        return text(c.span).to_string();
+    }
+    std::iter::once(c.name.span)
+        .chain(c.args.iter().map(|w| w.span))
+        .map(text)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The words a destructive hit acts on: those after its command's name, up to the end of that
@@ -1389,8 +1423,7 @@ impl<'a> Scene<'a> {
     /// `text` is the text of `c`, or that text with an alias it calls written as its value;
     /// `hits` are `scan::parsed_hits` of `text`.
     fn opaque_in(&mut self, c: &SimpleCommand, text: &str, hits: Vec<scan::Hit>) -> Finding {
-        let command = self.ctx.input.command;
-        let own = command.get(c.span.start..c.span.end).unwrap_or_default();
+        let own = own_text(self.ctx.input.command, self.ctx.input.shell, c);
         let shown: String = own.chars().take(80).collect();
         // Only the words of the destructive commands themselves: a `cd` to the repo root
         // elsewhere in the body names no target.

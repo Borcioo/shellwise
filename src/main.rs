@@ -124,7 +124,7 @@ struct LintArgs {
 
 #[derive(Subcommand)]
 enum HookCmd {
-    /// Claude Code PreToolUse: the event on stdin, the host's JSON reply on stdout.
+    /// Claude Code PreToolUse and PreSkillShellCommand: the event on stdin, the host's JSON reply on stdout.
     ClaudeCode(HookArgs),
     /// Hosts that block on exit code 2: the event on stdin, the findings on stderr.
     Generic(GenericArgs),
@@ -282,7 +282,7 @@ fn run_hook(start: Instant, args: HookArgs) -> i32 {
             return unread_reply("stdin could not be read", &partial, os);
         }
     };
-    let (shell, command, cwd) = match claude_code::parse_event(&bytes, os) {
+    let (shell, command, cwd, origin) = match claude_code::parse_event(&bytes, os) {
         Event::Ignored => return 0,
         Event::Malformed(reason) => {
             let deadline = hook_scan_deadline(start, Instant::now());
@@ -292,9 +292,14 @@ fn run_hook(start: Instant, args: HookArgs) -> i32 {
             shell,
             command,
             cwd,
-        } => (shell, command, cwd),
+            origin,
+        } => (shell, command, cwd, origin),
     };
-    let (verdict, cfg) = analyse_event(start, args.config, shell, &command, cwd, os);
+    let (mut verdict, cfg) = analyse_event(start, args.config, shell, &command, cwd, os, origin);
+    // Last, so it covers every finding: the rules', an analysis that did not finish, the config's.
+    if origin == Origin::PrewrittenCommandLine {
+        verdict = shellwise::rules::marker::without_advice(verdict);
+    }
     emit(claude_code::reply(&verdict, &cfg))
 }
 
@@ -308,6 +313,7 @@ fn analyse_event(
     command: &str,
     cwd: Option<PathBuf>,
     os: Os,
+    origin: Origin,
 ) -> (Verdict, Config) {
     let budget = hook_config_budget(start, Instant::now());
     let (cfg, cfg_findings, cfg_problem) = match load_config(budget, integration, cwd.clone()) {
@@ -324,7 +330,7 @@ fn analyse_event(
         os,
         cwd,
         env: claude_code::hook_env(shell, os),
-        origin: Origin::CommandLine,
+        origin,
         problem: cfg_problem,
     };
     let mut findings = analyse(&input, &cfg, &deadline).findings;
@@ -384,7 +390,15 @@ fn hook_generic(start: Instant, args: GenericArgs) -> i32 {
                 cwd,
             } => (shell, command, cwd),
         };
-    let (verdict, _) = analyse_event(start, args.config, shell, &command, cwd, os);
+    let (verdict, _) = analyse_event(
+        start,
+        args.config,
+        shell,
+        &command,
+        cwd,
+        os,
+        Origin::CommandLine,
+    );
     if let Some(text) = generic::render(&verdict) {
         eprintln!("{text}");
     }

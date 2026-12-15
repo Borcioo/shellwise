@@ -111,12 +111,24 @@ name = "printf"
 shells = ["bash"]
 escapes = "always"
 value_options = ["-v"]
+feeds = "format"
 
 [[program]]
 name = "echo"
 shells = ["bash"]
 escapes = "option"
 escape_options = ["-e"]
+feeds = "words"
+
+[[program]]
+name = "cat"
+shells = ["bash"]
+feeds = "stdin"
+
+[[program]]
+name = "write-output"
+shells = ["pwsh"]
+feeds = "one"
 
 # --- Native Windows programs that take Linux paths, which Git Bash rewrites (bash-msys-path-mangle) ---
 
@@ -464,34 +476,77 @@ slash_options = true
 dry_run = ["/L"]
 
 # --- Code the guard does not read: danger only with a raw destructive match (opaque-destructive) ---
+# The program a local shell reads on stdin (src/fed.rs) is read as its `-c` body:
+# stdin_value_options  on a Bash-family shell: options whose value is the next word (`-o pipefail`)
+# stdin_positional     on a Bash-family shell: with one of these the words after the options are
+#                      arguments, and the program comes on stdin (`bash -s -- a b`)
+# stdin_value_in_cluster  where a short value option inside a cluster finds its value: "next"
+#                      (the next word, and the letters after it still count: bash `-ox pipefail`)
+#                      or "rest" (the rest of the word, or the next word as the last letter: zsh
+#                      `-oerrexit`, `-eo errexit`)
+# stdin_program_params on PowerShell: parameters (any unambiguous prefix) whose value is the
+#                      program, `-` for stdin (`-Command -`, `-File -`)
+# stdin_encoded_params on PowerShell: parameters whose value is an encoded program
+# stdin_switch_params  on PowerShell: switches; a prefix one shares with a value parameter is the
+#                      switch (pwsh `-i` is `-Interactive`)
+# stdin_after_params   on PowerShell: switches after which stdin is read once the command or the
+#                      file has run (`-NoExit`)
+# stdin_drops_empty_arguments  on PowerShell: an empty quoted argument is dropped, so a quoted
+#                      expansion with no literal text may vanish (Windows PowerShell `"$x"`)
+# feeds                on a producer before the shell in a pipeline: what it writes the guard can
+#                      read: "words" (its arguments joined by blanks, the first no option; in Bash
+#                      after `-n`, `-e`, `-E` letters, and with `-e` the escapes below rendered),
+#                      "format" (one format with no `%` whose only escapes are `\n`, `\t` and
+#                      `\\`, rendered; `%s` and one argument; `%s\n` and each argument a line),
+#                      "stdin" (its own heredoc, with no operand but `-`), "one" (one argument).
+#                      Any other word that holds `$`, a backtick, `\` or `%` is never read. A
+#                      producer whose stdout is redirected is not read.
 
 [[program]]
 name = "bash"
 shells = ["bash"]
 kind = ["shell"]
 loop_body = ["-c"]
+stdin_value_options = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]
+stdin_value_in_cluster = "next"
+stdin_positional = ["-s"]
 
 [[program]]
 name = "sh"
 kind = ["shell"]
 loop_body = ["-c"]
+stdin_value_options = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]
+stdin_value_in_cluster = "next"
+stdin_positional = ["-s"]
 
 [[program]]
 name = "zsh"
 kind = ["shell"]
 loop_body = ["-c"]
+stdin_value_options = ["-o", "+o", "--emulate"]
+stdin_value_in_cluster = "rest"
+stdin_positional = ["-s"]
 
 [[program]]
 name = "pwsh"
 kind = ["shell"]
 value_options = ["-ExecutionPolicy", "-ep", "-ex", "-WorkingDirectory", "-wd", "-OutputFormat", "-of", "-o", "-InputFormat", "-inf", "-if", "-ConfigurationName", "-config", "-SettingsFile", "-WindowStyle", "-w", "-CustomPipeName", "-EncodedCommand", "-e", "-ec", "-Version", "-v"]
 lint = { script_flags = ["-File", "-f"], command_flags = ["-Command", "-c"] }
+stdin_program_params = ["-Command", "-CommandWithArgs", "-cwa", "-File"]
+stdin_encoded_params = ["-EncodedCommand", "-ec"]
+stdin_after_params = ["-NoExit"]
+stdin_switch_params = ["-Interactive", "-Login", "-NoExit", "-NoLogo", "-NoProfile", "-NonInteractive", "-NoProfileLoadTime", "-MTA", "-STA", "-ServerMode", "-SSHServerMode", "-SocketServerMode", "-NamedPipeServerMode", "-Help"]
 
 [[program]]
 name = "powershell"
 kind = ["shell"]
-value_options = ["-ExecutionPolicy", "-ep", "-ex", "-OutputFormat", "-of", "-o", "-InputFormat", "-inf", "-if", "-ConfigurationName", "-config", "-WindowStyle", "-w", "-EncodedCommand", "-e", "-ec", "-Version", "-v", "-PSConsoleFile"]
+value_options = ["-ExecutionPolicy", "-ep", "-ex", "-WorkingDirectory", "-wd", "-OutputFormat", "-of", "-o", "-InputFormat", "-inf", "-if", "-ConfigurationName", "-config", "-WindowStyle", "-w", "-EncodedCommand", "-e", "-ec", "-Version", "-v", "-PSConsoleFile"]
 lint = { script_flags = ["-File", "-f"], command_flags = ["-Command", "-c"] }
+stdin_program_params = ["-Command", "-File"]
+stdin_encoded_params = ["-EncodedCommand", "-ec"]
+stdin_drops_empty_arguments = true
+stdin_after_params = ["-NoExit"]
+stdin_switch_params = ["-NoExit", "-NoLogo", "-NoProfile", "-NonInteractive", "-MTA", "-STA", "-Help"]
 
 # cmd.exe: its whole command line is capped at 8191 characters (Task 31 reads line_limit). pwsh
 # starts it as "C:\WINDOWS\system32\cmd.exe" (29 characters with the quotes) in place of the typed
@@ -533,6 +588,17 @@ branch_options = ["-b", "-B", "--orphan", "--detach", "-d"]
 clean_value_options = ["-e", "--exclude"]
 clean_dirs_options = ["-d"]
 force_options = ["-f", "--force"]
+remove_recursive = ["-r"]
+remove_cached = ["--cached"]
+dry_run = ["-n", "--dry-run"]
+option_ends = ["--end-of-options"]
+# `rm` after an orphan checkout (`git checkout --orphan x && git rm -rf .`): the subcommands that
+# switch branches, and the option that makes the switch an orphan one.
+branch_switches = ["checkout", "switch"]
+orphan_options = ["--orphan"]
+# The environment variables that point git at another repository, work tree or index: a command
+# that assigns one may run the two calls against different repositories.
+repo_env = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]
 
 [[program.discard.subcommands]]
 words = "commit"
@@ -606,6 +672,14 @@ warn_only = true
 words = "stash clear"
 action = "discard"
 
+# `rm`: `-f`/`--force` makes a removal of the whole folder a discard of its uncommitted changes
+# (danger); git takes no `-R`.
+[[program.discard.subcommands]]
+words = "rm"
+action = "remove"
+danger_options = ["-f", "--force"]
+long_options = ["--dry-run", "--quiet", "--cached", "--force", "--ignore-unmatch", "--sparse", "--pathspec-from-file", "--pathspec-file-nul", "--no-dry-run", "--no-quiet", "--no-cached", "--no-force", "--no-ignore-unmatch", "--no-sparse", "--no-pathspec-from-file", "--no-pathspec-file-nul"]
+
 [[program.discard.subcommands]]
 words = "clean"
 action = "clean"
@@ -622,6 +696,9 @@ name = "bash"
 shells = ["pwsh"]
 kind = ["shell"]
 loop_body = ["-c"]
+stdin_value_options = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]
+stdin_value_in_cluster = "next"
+stdin_positional = ["-s"]
 fix ="& \"$env:ProgramFiles\\Git\\bin\\bash.exe\""
 lint = { tags = ["wsl-bash"] }
 
@@ -894,6 +971,16 @@ clocks = ["SECONDS", "EPOCHSECONDS", "date", "Get-Date", "Now", "UtcNow", "Stopw
 # Operators that compare numbers: a test with one on a variable the loop changes is a counter
 # (`[ $n -lt 60 ]`, `(( n++ < 60 ))`, `$i -lt 60`).
 compares = ["-lt", "-le", "-gt", "-ge", "-eq", "-ne", "<", "<=", ">", ">=", "==", "!="]
+# Bash pipelines that count the shell's own background jobs, written with single blanks: a loop
+# whose whole condition is one test comparing one in a `$( )` waits for those jobs, which end by
+# themselves, so it is bounded (`while (( $(jobs -rp | wc -l) >= 4 ))`). Another stage, option or
+# command is no bound.
+job_counts = ["jobs | wc -l", "jobs -r | wc -l", "jobs -p | wc -l", "jobs -rp | wc -l", "jobs -pr | wc -l"]
+# What each comparison operator says of the count on its left side, as `<operator> <relation>`:
+# the count only falls, so `while` is bounded by `at-least` (a mark of 1 or more, or a variable),
+# `above` (0 or more, or a variable) and `unequal` 0; `until` by `below` (1 or more), `at-most` (0
+# or more) and `equal` 0. With the count on the right the relation is mirrored.
+job_count_ops = ["-ge at-least", ">= at-least", "-gt above", "> above", "-lt below", "< below", "-le at-most", "<= at-most", "-eq equal", "== equal", "-ne unequal", "!= unequal"]
 # The sentence after the Fix line.
 # A tool call's shell never has the process as its child, so `wait <pid>` fails (127).
 hint_bash = "when you wait for a process, wait on the process (timeout 600 tail --pid=<pid> -f /dev/null) rather than on a line in its log"
