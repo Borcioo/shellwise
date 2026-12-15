@@ -74,7 +74,8 @@ command it ends.
 
 `hook claude-code` honours the marker only on a `PreToolUse` event. In a command a skill injects as
 it loads (`PreSkillShellCommand`) it has no effect, and the `Fix:` line does not offer it: the
-skill's author wrote the marker before there was a finding to read.
+skill's author wrote the marker before there was a finding to read. shellwise sees those commands only when its hook is registered on `PreSkillShellCommand` as well;
+the plugin and the documented entries register `PreToolUse` only.
 
 ## Timeouts
 

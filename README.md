@@ -47,7 +47,8 @@ prints the same text.
 
 In Claude Code the marker counts only on a command the agent itself runs (`PreToolUse`). In a command
 a skill injects as it loads (`PreSkillShellCommand`) it has no effect: the skill's author wrote it
-before there was a finding to read.
+before there was a finding to read. shellwise sees those commands only when its hook is registered on `PreSkillShellCommand` as well;
+the plugin and the entries shown here register `PreToolUse` only.
 
 Deleting is allowed and signalled; only the truly dangerous deletes are refused. A command
 shellwise does not know is never blocked for being unknown.

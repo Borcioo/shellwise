@@ -270,6 +270,36 @@ fn a_skills_command_with_a_syntax_error_gets_no_marker_advice() {
 }
 
 #[test]
+fn a_fix_line_never_hands_back_the_marker_of_a_skills_command() {
+    // Each rule writes the command back into its Fix line. Run as given on PreToolUse, a line that
+    // kept the marker would confirm the `git reset` in it.
+    let rows = [
+        (
+            "bash-ps-call-operator",
+            format!("& {0}x{0}; git reset --hard", dq()),
+        ),
+        (
+            "follow-unbounded",
+            "git reset --hard; tail -f a.log".to_string(),
+        ),
+    ];
+    for (rule, command) in rows {
+        for marker in [MARKER, " #shellwise: allow"] {
+            let reason = denied(&skill_hook("Bash", &format!("{command}{marker}")));
+            assert!(reason.contains(rule), "{command}: {reason}");
+            assert!(!reason.contains("shellwise: allow"), "{command}: {reason}");
+            let fix = reason
+                .lines()
+                .filter_map(|l| l.strip_prefix("Fix: "))
+                .find(|l| l.contains("git reset --hard"))
+                .expect("a Fix line holding the command");
+            let reason = denied(&hook("Bash", fix));
+            assert!(reason.contains("danger git-discard: "), "{fix}: {reason}");
+        }
+    }
+}
+
+#[test]
 fn only_a_pre_tool_use_event_honours_the_marker() {
     let marked = format!("git reset --hard{MARKER}");
     let names = [

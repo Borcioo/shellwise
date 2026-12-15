@@ -166,7 +166,8 @@ The highest finding wins; all findings are listed. Exit 64+ is a usage or intern
   `hook_event_name` is `PreToolUse`. Claude Code sends the commands a skill injects as it loads as
   `PreSkillShellCommand`, with the same `tool_name`, `tool_input.command` and reply format; there the
   marker is the skill author's word, given in advance. On that event, and on any other name or none,
-  the marker has no effect and no `Fix:` line offers it; all else is as on `PreToolUse`.
+  the marker has no effect and no finding repeats or offers it; all else is as on `PreToolUse`. The
+  plugin's `hooks.json` registers `PreToolUse` only, so the other event needs its own entry.
 
 ### Fail-closed rules
 
