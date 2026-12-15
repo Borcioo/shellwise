@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
   injects as it loads (`PreSkillShellCommand`, Claude Code 2.1.332 or later) `# shellwise: allow` has
   no effect, and the reason neither advises nor repeats it: the skill's author could write it in
   advance and pass the guard. The hook must be registered on that event for this to apply. An event with another name, or with no `hook_event_name`, is treated the same.
+- Dependencies: `serde_json` 1.0.157 fixes RUSTSEC-2026-0650 (a stack overflow on crafted JSON),
+  RUSTSEC-2026-0659 and RUSTSEC-2026-0649; `serde` and `pin-project-lite` move off
+  yanked releases.
 
 ### Added
 
