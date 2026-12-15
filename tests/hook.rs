@@ -794,3 +794,15 @@ mod hooks {
         }
     }
 }
+
+#[test]
+fn a_config_finding_never_hands_back_the_marker() {
+    let file = folder("marker-key").join("integration.toml");
+    let key = format!("{}git reset --hard{MARKER}{} = 1\n", dq(), dq());
+    std::fs::write(&file, key).unwrap();
+    let args = ["hook", "claude-code", "--config", file.to_str().unwrap()];
+    let event = skill_event("Bash", "echo hi", Some(json!(SKILL_EVENT)));
+    let text = context(&run(&args, Some(&event), &[]));
+    assert!(text.contains("git reset --hard"), "{text}");
+    assert!(!text.contains("shellwise: allow"), "{text}");
+}
