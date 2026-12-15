@@ -8,7 +8,7 @@ the command. There are two adapters.
 
 | Command | For | Answer |
 |---|---|---|
-| `shellwise hook claude-code [--config FILE]` | Claude Code `PreToolUse` | JSON on stdout, exit 0 (64 on a usage error) |
+| `shellwise hook claude-code [--config FILE]` | Claude Code `PreToolUse` and `PreSkillShellCommand` | JSON on stdout, exit 0 (64 on a usage error) |
 | `shellwise hook generic [--shell SHELL] [--config FILE]` | hosts that block on exit code 2 | exit 0 or 2, findings on stderr |
 
 `--config FILE` is an integration config file; see
@@ -23,6 +23,7 @@ the command. There are two adapters.
 |---|---|
 | `tool_name` | `Bash` or `PowerShell` is checked; any other tool gets no output. |
 | `tool_input.command` | The command, a string. |
+| `hook_event_name` | Only on `PreToolUse` does the [allow marker](#the-allow-marker) count. |
 | `cwd` | The working directory; the repo file is looked for from here. An empty value is ignored. |
 
 `Bash` is read as Git Bash on Windows and as bash elsewhere; `PowerShell` as PowerShell 7.
@@ -70,6 +71,10 @@ findings lowered to `ok`, so it runs. It does not lower `critical`, the length r
 `parse-error`, `parse-error-destructive` or `analysis-incomplete`. The `Fix:` line of a `danger`
 finding says when to use it. The agent adds it after reading the finding; it applies to the one
 command it ends.
+
+`hook claude-code` honours the marker only on a `PreToolUse` event. In a command a skill injects as
+it loads (`PreSkillShellCommand`) it has no effect, and the `Fix:` line does not offer it: the
+skill's author wrote the marker before there was a finding to read.
 
 ## Timeouts
 

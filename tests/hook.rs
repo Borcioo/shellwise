@@ -174,6 +174,129 @@ fn a_warn_is_context_with_no_decision() {
     );
 }
 
+const MARKER: &str = " # shellwise: allow";
+const SKILL_EVENT: &str = "PreSkillShellCommand";
+
+/// A PreSkillShellCommand event (Claude Code 2.1.332): a command a skill injects as it loads. With
+/// `name` another event name in its place, or none.
+fn skill_event(tool: &str, command: &str, name: Option<Value>) -> Vec<u8> {
+    let dir = std::env::temp_dir().join("shellwise-tests-empty");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut event = json!({
+        "session_id": "s",
+        "transcript_path": "t",
+        "cwd": cwd_of(&dir),
+        "permission_mode": "default",
+        "tool_name": tool,
+        "tool_input": {"command": command},
+        "command_name": "injects",
+        "command_source": "project",
+        "invoked_by": "user",
+    });
+    if let Some(name) = name {
+        event["hook_event_name"] = name;
+    }
+    event.to_string().into_bytes()
+}
+
+fn skill_hook(tool: &str, command: &str) -> Run {
+    let event = skill_event(tool, command, Some(json!(SKILL_EVENT)));
+    run(HOOK, Some(&event), &[])
+}
+
+/// The marker advice stands after another fix in the first row of each shell, alone in the second.
+fn marker_has_no_effect_in_a_skills_command(shell: &str) {
+    let d = dq();
+    let rows = [
+        (
+            "Bash",
+            format!("rm -rf {d}$DIR/{d}"),
+            "delete-empty-expansion",
+        ),
+        ("Bash", "git reset --hard".to_string(), "git-discard"),
+        (
+            "PowerShell",
+            format!("Remove-Item -Recurse -Force {d}$x/{d}"),
+            "delete-empty-expansion",
+        ),
+        ("PowerShell", "git reset --hard".to_string(), "git-discard"),
+    ];
+    for (tool, command, rule) in rows.into_iter().filter(|r| r.0 == shell) {
+        let marked = format!("{command}{MARKER}");
+        // The control: on PreToolUse the deny advises the marker, and the marker lets it through.
+        let reason = denied(&hook(tool, &command));
+        assert!(reason.contains(MARKER), "{tool} {command}: {reason}");
+        silent(&hook(tool, &marked));
+        for command in [&marked, &command] {
+            let reason = denied(&skill_hook(tool, command));
+            assert!(
+                reason.starts_with(&format!("shellwise: danger {rule}: ")),
+                "{tool} {command}: {reason}"
+            );
+            assert!(
+                !reason.contains("shellwise: allow"),
+                "advises the marker: {tool} {command}: {reason}"
+            );
+            assert!(
+                reason.contains("if this is intended, run the command yourself"),
+                "{tool} {command}: {reason}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_marker_in_a_skills_bash_command_has_no_effect() {
+    marker_has_no_effect_in_a_skills_command("Bash");
+}
+
+#[test]
+fn the_marker_in_a_skills_powershell_command_has_no_effect() {
+    marker_has_no_effect_in_a_skills_command("PowerShell");
+}
+
+#[test]
+fn a_skills_command_with_a_syntax_error_gets_no_marker_advice() {
+    // Bash runs the line before the unclosed quote, so its finding stands beside the parse error.
+    let reason = denied(&skill_hook(
+        "Bash",
+        &format!("git reset --hard\necho {}abc", sq()),
+    ));
+    assert!(
+        reason.contains("shellwise: danger git-discard: "),
+        "{reason}"
+    );
+    assert!(!reason.contains("shellwise: allow"), "{reason}");
+}
+
+#[test]
+fn only_a_pre_tool_use_event_honours_the_marker() {
+    let marked = format!("git reset --hard{MARKER}");
+    let names = [
+        Some(json!("SomeLaterEvent")),
+        Some(json!("pretooluse")),
+        Some(json!(7)),
+        None,
+    ];
+    for name in names {
+        let event = skill_event("Bash", &marked, name.clone());
+        let reason = denied(&run(HOOK, Some(&event), &[]));
+        assert!(
+            reason.starts_with("shellwise: danger git-discard: "),
+            "{name:?}: {reason}"
+        );
+    }
+    let event = skill_event("Bash", &marked, Some(json!("PreToolUse")));
+    silent(&run(HOOK, Some(&event), &[]));
+}
+
+#[test]
+fn a_skills_command_runs_silent_when_nothing_is_wrong() {
+    for tool in ["Bash", "PowerShell"] {
+        silent(&skill_hook(tool, "echo hi"));
+    }
+}
+
 #[test]
 fn ok_is_no_output() {
     for (tool, command) in [

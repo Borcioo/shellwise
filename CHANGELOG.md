@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+### Security
+
+- `hook claude-code`: the allow marker counts only on a `PreToolUse` event. In a command a skill
+  injects as it loads (`PreSkillShellCommand`, Claude Code 2.1.332 or later) `# shellwise: allow` has
+  no effect, and the `Fix:` line no longer advises it: the skill's author could write it in advance
+  and pass the guard. An event with another name, or with no `hook_event_name`, is treated the same.
+
 ## [0.2.0] - 2026-11-26
 
 ### Added

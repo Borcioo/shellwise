@@ -86,9 +86,12 @@ impl Os {
 }
 
 /// Where the text comes from: a command line a host is about to run, or a script file.
+/// `PrewrittenCommandLine` is a command line written before anyone saw a finding on it (a skill's
+/// injected command): checked as a command line, but the allow marker in it confirms nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     CommandLine,
+    PrewrittenCommandLine,
     File,
 }
 
@@ -381,6 +384,9 @@ fn check(input: &CheckInput, cfg: &Config, deadline: &Deadline) -> Result<Verdic
     }
     // The config levels, then the marker: a level the marker lowered is never raised again.
     let verdict = levels(findings, cfg);
+    if input.origin == Origin::PrewrittenCommandLine {
+        return Ok(rules::marker::without_advice(verdict));
+    }
     Ok(rules::marker::apply(
         &script,
         input.command,

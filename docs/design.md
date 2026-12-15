@@ -162,6 +162,11 @@ The highest finding wins; all findings are listed. Exit 64+ is a usage or intern
   = run it, anything else = refuse.
 - Allow marker `# shellwise: allow` (trailing comment, both shells) downgrades `break`/`danger` to
   `ok` for that call, never `critical`. `SHELLWISE=off` disables it.
+- The marker says that whoever adds it has read the finding, so `hook claude-code` honours it only when
+  `hook_event_name` is `PreToolUse`. Claude Code sends the commands a skill injects as it loads as
+  `PreSkillShellCommand`, with the same `tool_name`, `tool_input.command` and reply format; there the
+  marker is the skill author's word, given in advance. On that event, and on any other name or none,
+  the marker has no effect and no `Fix:` line offers it; all else is as on `PreToolUse`.
 
 ### Fail-closed rules
 
