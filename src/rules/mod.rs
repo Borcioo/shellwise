@@ -76,7 +76,7 @@ impl Scope {
     pub fn covers(self, origin: Origin) -> bool {
         match self {
             Scope::Both => true,
-            Scope::CommandLine => origin == Origin::CommandLine,
+            Scope::CommandLine => origin != Origin::File,
             Scope::File => origin == Origin::File,
         }
     }
@@ -212,6 +212,9 @@ mod tests {
             (Scope::CommandLine, Origin::File, false),
             (Scope::File, Origin::File, true),
             (Scope::File, Origin::CommandLine, false),
+            (Scope::Both, Origin::PrewrittenCommandLine, true),
+            (Scope::CommandLine, Origin::PrewrittenCommandLine, true),
+            (Scope::File, Origin::PrewrittenCommandLine, false),
         ];
         for (scope, origin, want) in table {
             assert_eq!(scope.covers(origin), want, "{scope:?} {origin:?}");

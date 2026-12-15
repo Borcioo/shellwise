@@ -1,4 +1,6 @@
 //! The Claude Code PreToolUse adapter: the hook event on stdin in, the host's JSON reply out.
+//! PreSkillShellCommand (a command a skill injects as it loads) has the same input fields and takes
+//! the same reply, its `hookEventName` included.
 //!
 //! The reply shapes are the ones `docs/spikes.md` "PreToolUse contract" proved. The adapter never
 //! answers `allow`: that skips the host's permission system. `ok` is no output, `warn` is
@@ -17,7 +19,8 @@ use crate::config::Config;
 use crate::fs::resolve::env_view;
 use crate::ir::EnvView;
 use crate::level::{Finding, Level, Verdict};
-use crate::{BashProfile, Deadline, Os, Shell, malformed_within};
+use crate::rules::marker::without_advice;
+use crate::{BashProfile, Deadline, Origin, Os, Shell, malformed_within};
 
 /// The host refuses or files away hook output past 10,000 characters (CR bytes included). The
 /// reply stays below this many bytes, which is never fewer than its characters.
@@ -40,6 +43,7 @@ pub enum Event {
         shell: Shell,
         command: String,
         cwd: Option<PathBuf>,
+        origin: Origin,
     },
     /// Not a call to check: empty stdin, or a tool that is not a shell. No output.
     Ignored,
@@ -61,8 +65,10 @@ pub fn shell_for(tool_name: &str, os: Os) -> Option<Shell> {
     }
 }
 
-/// Read the event: `tool_name`, `tool_input.command` and `cwd`. A tool that is not a shell is
-/// ignored before anything else is looked at, so its input never causes a deny.
+/// Read the event: `tool_name`, `tool_input.command`, `cwd` and `hook_event_name`. A tool that is
+/// not a shell is ignored before anything else is looked at, so its input never causes a deny.
+/// Only under the name PreToolUse has the agent itself written the command, after any earlier
+/// deny; any other name, or none, makes it `PrewrittenCommandLine`.
 pub fn parse_event(bytes: &[u8], os: Os) -> Event {
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Event::Ignored;
@@ -87,10 +93,15 @@ pub fn parse_event(bytes: &[u8], os: Os) -> Event {
         .and_then(Value::as_str)
         .filter(|c| !c.is_empty())
         .map(PathBuf::from);
+    let origin = match event.get("hook_event_name").and_then(Value::as_str) {
+        Some(EVENT_NAME) => Origin::CommandLine,
+        _ => Origin::PrewrittenCommandLine,
+    };
     Event::Command {
         shell,
         command,
         cwd,
+        origin,
     }
 }
 
@@ -140,10 +151,11 @@ struct ToolInput {
 /// The reply to an event that could not be read: a deny when its raw text holds a destructive
 /// command or the raw scan gives no answer (a timeout, a panic, a worker that did not start), at
 /// `danger`; otherwise no output, because nothing shows a command would run. The raw text is read
-/// through `scan_text` first, and scanned under `deadline` (`malformed_within`).
+/// through `scan_text` first, and scanned under `deadline` (`malformed_within`). Nothing shows which
+/// event it was, so its text never repeats an allow marker.
 pub fn malformed(bytes: &[u8], reason: &str, deadline: &Deadline) -> Option<String> {
     let raw = scan_text(&String::from_utf8_lossy(bytes));
-    let verdict = malformed_within(&raw, reason, deadline);
+    let verdict = without_advice(malformed_within(&raw, reason, deadline));
     if verdict.level >= Level::Danger {
         Some(render(Some(DENY), &verdict))
     } else {
@@ -361,13 +373,14 @@ mod tests {
 
     #[test]
     fn event_fields() {
-        let ev = br#"{"tool_name":"PowerShell","tool_input":{"command":"Get-Date","description":"d"},"cwd":"C:\\w"}"#;
+        let ev = br#"{"hook_event_name":"PreToolUse","tool_name":"PowerShell","tool_input":{"command":"Get-Date","description":"d"},"cwd":"C:\\w"}"#;
         assert_eq!(
             parse_event(ev, Os::Windows),
             Event::Command {
                 shell: Shell::Pwsh,
                 command: "Get-Date".to_string(),
                 cwd: Some(PathBuf::from(r"C:\w")),
+                origin: Origin::CommandLine,
             }
         );
         let no_cwd = br#"{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":""}"#;
@@ -377,6 +390,7 @@ mod tests {
                 shell: Shell::Bash(BashProfile::Posix),
                 command: "ls".to_string(),
                 cwd: None,
+                origin: Origin::PrewrittenCommandLine,
             }
         );
     }
