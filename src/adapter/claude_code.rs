@@ -19,6 +19,7 @@ use crate::config::Config;
 use crate::fs::resolve::env_view;
 use crate::ir::EnvView;
 use crate::level::{Finding, Level, Verdict};
+use crate::rules::marker::without_advice;
 use crate::{BashProfile, Deadline, Origin, Os, Shell, malformed_within};
 
 /// The host refuses or files away hook output past 10,000 characters (CR bytes included). The
@@ -150,10 +151,11 @@ struct ToolInput {
 /// The reply to an event that could not be read: a deny when its raw text holds a destructive
 /// command or the raw scan gives no answer (a timeout, a panic, a worker that did not start), at
 /// `danger`; otherwise no output, because nothing shows a command would run. The raw text is read
-/// through `scan_text` first, and scanned under `deadline` (`malformed_within`).
+/// through `scan_text` first, and scanned under `deadline` (`malformed_within`). Nothing shows which
+/// event it was, so its text never repeats an allow marker.
 pub fn malformed(bytes: &[u8], reason: &str, deadline: &Deadline) -> Option<String> {
     let raw = scan_text(&String::from_utf8_lossy(bytes));
-    let verdict = malformed_within(&raw, reason, deadline);
+    let verdict = without_advice(malformed_within(&raw, reason, deadline));
     if verdict.level >= Level::Danger {
         Some(render(Some(DENY), &verdict))
     } else {

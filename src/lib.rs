@@ -386,7 +386,7 @@ fn check(input: &CheckInput, cfg: &Config, deadline: &Deadline) -> Result<Verdic
     // The config levels, then the marker: a level the marker lowered is never raised again.
     let verdict = levels(findings, cfg);
     if input.origin == Origin::PrewrittenCommandLine {
-        return Ok(rules::marker::without_advice(verdict));
+        return Ok(verdict);
     }
     Ok(rules::marker::apply(
         &script,

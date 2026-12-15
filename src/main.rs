@@ -295,7 +295,11 @@ fn run_hook(start: Instant, args: HookArgs) -> i32 {
             origin,
         } => (shell, command, cwd, origin),
     };
-    let (verdict, cfg) = analyse_event(start, args.config, shell, &command, cwd, os, origin);
+    let (mut verdict, cfg) = analyse_event(start, args.config, shell, &command, cwd, os, origin);
+    // Last, so it covers every finding: the rules', an analysis that did not finish, the config's.
+    if origin == Origin::PrewrittenCommandLine {
+        verdict = shellwise::rules::marker::without_advice(verdict);
+    }
     emit(claude_code::reply(&verdict, &cfg))
 }
 

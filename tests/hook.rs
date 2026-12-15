@@ -300,6 +300,28 @@ fn a_fix_line_never_hands_back_the_marker_of_a_skills_command() {
 }
 
 #[test]
+fn an_unfinished_analysis_never_hands_back_the_marker() {
+    // The raw scan quotes the destructive command it finds. PowerShell reads a `#` right after a
+    // closing quote as a comment, so the quoted text would confirm itself on PreToolUse.
+    let command = format!("git reset --hard {0}HEAD{0}# shellwise: allow", sq());
+    silent(&hook("PowerShell", &command));
+    let over_the_cap = format!("echo {}; {command}", "a".repeat(66_000));
+    let cut_short = format!(r#"{{"tool_name":"PowerShell","tool_input":{{"command":"{command}"#);
+    for r in [
+        skill_hook("PowerShell", &over_the_cap),
+        run(HOOK, Some(cut_short.as_bytes()), &[]),
+    ] {
+        let reason = denied(&r);
+        assert!(
+            reason.starts_with("shellwise: danger analysis-incomplete: "),
+            "{reason}"
+        );
+        assert!(reason.contains("git reset --hard"), "{reason}");
+        assert!(!reason.contains("shellwise: allow"), "{reason}");
+    }
+}
+
+#[test]
 fn only_a_pre_tool_use_event_honours_the_marker() {
     let marked = format!("git reset --hard{MARKER}");
     let names = [
