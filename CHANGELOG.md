@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Security
 
 - `hook claude-code`: the allow marker counts only on a `PreToolUse` event. In a command a skill
