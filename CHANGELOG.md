@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
 ### Fixed
 
 - `bash-backslash-collapse`, `too-long`: silent under Claude Code 2.1.340 or later, whose Bash tool on

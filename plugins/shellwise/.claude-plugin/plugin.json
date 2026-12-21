@@ -1,6 +1,6 @@
 {
   "name": "shellwise",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Checks every Bash and PowerShell command before it runs, with the shellwise binary on PATH",
   "author": {
     "name": "shellwise contributors",
