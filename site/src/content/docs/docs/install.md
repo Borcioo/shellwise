@@ -21,7 +21,7 @@ Open a new terminal and check that the binary runs:
 
 ```text
 $ shellwise --version
-shellwise 0.3.0
+shellwise 0.3.1
 ```
 
 ## What the installers do
@@ -71,11 +71,11 @@ The scripts read their settings only from the environment.
 | `SHELLWISE_NO_PATH` | `1` skips the `PATH` step |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Borcioo/shellwise/main/install.sh | SHELLWISE_VERSION=0.3.0 SHELLWISE_INSTALL_DIR="$HOME/bin" sh
+curl -fsSL https://raw.githubusercontent.com/Borcioo/shellwise/main/install.sh | SHELLWISE_VERSION=0.3.1 SHELLWISE_INSTALL_DIR="$HOME/bin" sh
 ```
 
 ```powershell
-$env:SHELLWISE_VERSION = '0.3.0'; irm https://raw.githubusercontent.com/Borcioo/shellwise/main/install.ps1 | iex
+$env:SHELLWISE_VERSION = '0.3.1'; irm https://raw.githubusercontent.com/Borcioo/shellwise/main/install.ps1 | iex
 ```
 
 ## Other ways
@@ -136,7 +136,7 @@ a newer release exists, 2 when the latest version cannot be read.
 
 ```text
 $ shellwise update --check
-installed 0.3.0, latest 0.3.0
+installed 0.3.1, latest 0.3.1
 ```
 
 The binary never updates itself. See [`update`](/shellwise/docs/commands/update/) for `--notify`.
