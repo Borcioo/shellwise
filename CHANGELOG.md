@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
+### Fixed
+
+- `bash-backslash-collapse`, `too-long`: silent under Claude Code 2.1.340 or later, whose Bash tool on
+  Windows keeps `\\` and passes long commands whole. The version comes from `AI_AGENT`; an older or
+  unknown host keeps both rules.
+
 ## [0.3.0] - 2026-12-15
 
 ### Security

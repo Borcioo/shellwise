@@ -8,7 +8,7 @@
 //! replay denies at most 5 non-destructive `ok` rows; a constant set to `Warn` names the count that
 //! decided it.
 
-use super::{Ctx, Rule, Scope};
+use super::{Ctx, Rule, Scope, host};
 use crate::ir::{Elem, EnvView, Redirect, Script, SimpleCommand, Stmt, Word, WordPart};
 use crate::level::{Finding, Level, Span};
 use crate::parse::{self, ParseError, ParseKind};
@@ -38,7 +38,8 @@ pub fn rules() -> Vec<Box<dyn Rule>> {
     ]
 }
 
-/// Two backslashes, which Git Bash turns into one before bash reads the command.
+/// Two backslashes, which Git Bash turns into one before bash reads the command, unless the host
+/// passes the text whole (`rules::host`).
 const PAIR: &str = "\\\\";
 
 fn git_bash(ctx: &Ctx) -> bool {
@@ -109,7 +110,7 @@ impl Rule for BackslashCollapse {
     }
 
     fn check(&self, ctx: &Ctx, out: &mut Vec<Finding>) {
-        if !git_bash(ctx) {
+        if !git_bash(ctx) || host::passes_bash_text_whole(&ctx.input.env) {
             return;
         }
         let command = ctx.input.command;
