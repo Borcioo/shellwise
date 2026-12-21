@@ -6,7 +6,8 @@
 //!   inside `eval '…'` with each `'` written as `'"'"'`, and Git Bash keeps only the first 8186
 //!   characters of that text. A command cut inside the quote runs none of it (`unexpected EOF`);
 //!   one cut after it runs, but the wrapper's own tail is lost. The limit is
-//!   `limits.git_bash_command` from the config.
+//!   `limits.git_bash_command` from the config. Claude Code 2.1.340 and later pass the text whole
+//!   (`rules::host`), so there the limit does not apply.
 //! - A PowerShell command that starts a program with a `line_limit` in `data/programs.toml`
 //!   (`cmd /c …`, Windows only). pwsh starts the program with its full path in place of the typed
 //!   word (`launch_path_units` of the row), and the program refuses a longer line; cmd prints
@@ -19,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{Ctx, Rule, Scope};
+use super::{Ctx, Rule, Scope, host};
 use crate::config::Config;
 use crate::level::{Finding, Level, Span};
 use crate::{BashProfile, Os, Shell};
@@ -67,7 +68,9 @@ impl Rule for TooLong {
 
 /// The message and Fix line when the Bash tool's escaped command is at or over the Git Bash limit.
 fn git_bash(ctx: &Ctx) -> Option<(String, String)> {
-    if ctx.input.shell != Shell::Bash(BashProfile::GitBash) {
+    if ctx.input.shell != Shell::Bash(BashProfile::GitBash)
+        || host::passes_bash_text_whole(&ctx.input.env)
+    {
         return None;
     }
     let escaped = escaped_len(ctx.input.command);

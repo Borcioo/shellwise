@@ -13,6 +13,7 @@ use super::{Fs, SharedFs, TimedOut, bounded};
 use crate::ir::ChainOp;
 use crate::ir::{Elem, EnvView, Pipeline, Script, SimpleCommand, Stmt, Word, WordPart};
 use crate::level::Span;
+use crate::rules::host;
 use crate::{Deadline, Os, Shell};
 
 // ------------------------------------------------------------------ canonical paths
@@ -3601,6 +3602,9 @@ pub fn env_view(shell: Shell, os: Os, vars: impl IntoIterator<Item = (String, St
     // Only so a relative `cd` knows bash may search it; `$CDPATH` itself never resolves.
     if !pwsh && lookup("CDPATH").is_some() {
         env.set(CDPATH_SEEN, "1");
+    }
+    if lookup(host::HOST).is_some_and(host::is_whole_text_host) {
+        env.set(host::WHOLE_TEXT_SEEN, "1");
     }
     env
 }

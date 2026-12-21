@@ -6,6 +6,12 @@ Git Bash keeps only the first 8186 characters of that text. A command cut inside
 with `unexpected EOF` and runs none of it; one cut in the wrapper's tail runs, but the tool reports
 an error and may write a file at a cut path.
 
+Claude Code 2.1.340 and later pass the command whole, so the rule is silent there; it reads the
+version from `AI_AGENT`, which Claude Code sets for its hooks, and stays on when that names no
+version. Measured on 2.1.354: a command of 120,000 characters runs. On 2.1.334 the same probe cut a
+command of 7,920. (An organisation that sets `disableWindowsBashCommandSplit` gets the old limit
+back; Claude Code then fails the command itself.)
+
 The rule measures the escaped length: characters as the Windows command line counts them (UTF-16
 units, so a Polish letter is one, not two bytes), plus four for each `'`. It is `break` from the
 limit `limits.git_bash_command` (default 7500) and `ok` below. It checks command lines only, never
