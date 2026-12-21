@@ -14,6 +14,7 @@ use crate::{CheckInput, Deadline, Origin};
 pub mod bash_lint;
 pub mod delete;
 pub mod git;
+pub mod host;
 pub mod length;
 pub mod marker;
 pub mod parse_error;

@@ -4,6 +4,10 @@ Git Bash turns every `\\` in a Bash tool command into `\` before bash reads it. 
 inside quotes and heredoc bodies too, so code that needs two backslashes reaches bash with one.
 The rule checks Git Bash command lines only: a script file run by path keeps its backslashes.
 
+Claude Code 2.1.340 and later keep every backslash, so the rule is silent there; it reads the version
+from `AI_AGENT`, which Claude Code sets for its hooks, and stays on when that names no version.
+Measured: `printf '%s' 'a\\b'` hands `printf` one backslash on 2.1.334 and two on 2.1.354.
+
 | Shape | Level | Why |
 |---|---|---|
 | `\\` in an argument of `printf`, or of `echo` with `-e` | `break` | the program then reads the single backslash as an escape: `printf 'a\\b'` writes `a` and a backspace |
